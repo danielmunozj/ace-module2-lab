@@ -21,6 +21,21 @@ function favicon () {
   return utils.extractFilename(config.get('application.favicon'))
 }
 
+function isSafeExpression (expr: string): boolean {
+  if (!expr) return false
+  const trimmed = expr.trim()
+  if (/^[0-9+\-*/%()\s]+$/.test(trimmed)) {
+    return true
+  }
+  if (/^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(trimmed)) {
+    const dangerous = ['process', 'global', 'globalThis', 'window', 'document', 'eval', 'Function', 'require', 'module', 'exports', 'import', 'this']
+    if (!dangerous.includes(trimmed)) {
+      return true
+    }
+  }
+  return false
+}
+
 export function getUserProfile () {
   return async (req: Request, res: Response, next: NextFunction) => {
     let template: string
@@ -55,15 +70,15 @@ export function getUserProfile () {
       req.app.locals.abused_ssti_bug = true
       const code = username?.substring(2, username.length - 1)
       try {
-        if (!code) {
-          throw new Error('Username is null')
+        if (!code || !isSafeExpression(code)) {
+          throw new Error('Unsafe or null expression')
         }
         username = eval(code) // eslint-disable-line no-eval
       } catch (err) {
-        username = '\\' + username
+        username = '\\\\' + username
       }
     } else {
-      username = '\\' + username
+      username = '\\\\' + username
     }
 
     const themeKey = config.get<string>('application.theme') as keyof typeof themes
